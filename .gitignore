@@ -1,0 +1,28 @@
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# next.js
+/.next/
+/out/
+next-env.d.ts
+
+# local tooling and verification artifacts
+.taste-skill/
+.firecrawl/
+.shots/
+*.tsbuildinfo
+*.log
+
+# env
+.env
+.env*.local
+
+# os
+.DS_Store
+Thumbs.db
+
+# editors
+.vscode/
+.idea/
