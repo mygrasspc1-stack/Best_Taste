@@ -26,17 +26,6 @@ export const NAV_LINKS = [
 
 export type ChapterId = (typeof NAV_LINKS)[number]['id'];
 
-export const HERO_COPY = {
-  eyebrow: 'استودیوی طراحی و توسعه دیجیتال',
-  titleLines: ['قواعد بازی دیجیتال را', 'برای خودتان تغییر دهید.'],
-  subtitle:
-    'ما فقط وب‌سایت نمی‌سازیم؛ تجربه‌های دیجیتالی طراحی می‌کنیم که کسب‌وکارها را متمایز می‌کنند.',
-  features: ['طراحی اختصاصی', 'توسعه هوشمند', 'رشد کسب‌وکار شما'],
-  primaryCta: 'کشف تجربه‌های متفاوت',
-  secondaryCta: 'مشاهده نمونه‌کارها',
-  scroll: 'اسکرول کنید',
-} as const;
-
 export const MARQUEE_WORDS = [
   'طراحی وب‌سایت اختصاصی',
   'رابط کاربری و تجربه کاربری',

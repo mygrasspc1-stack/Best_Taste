@@ -10,7 +10,7 @@ Built with Next.js (App Router) and exported as a fully static site.
 | --- | --- |
 | Framework | Next.js 15.5.31 (App Router, `output: 'export'`) |
 | UI | React 19.1.1, TypeScript 5.8 |
-| 3D hero | `@splinetool/react-spline` 4.2.0 + `@splinetool/runtime` 2.0.259 (scene hosted on Spline) |
+| 3D hero | `@splinetool/react-spline` 4.2.0 + `@splinetool/runtime` 2.0.259 (exact exported scene, self-hosted) |
 | Motion | GSAP 3.15.1 (ScrollTrigger) + Lenis 1.3.32 smooth scrolling |
 | Styling | Hand-written CSS (`app/globals.css` and `app/styles/*.css`), no UI kit |
 | Fonts | Self-hosted WOFF2 in `app/fonts/` (Estedad, Vazirmatn, Lalezar, Unbounded, Instrument Serif, Roboto Condensed — all SIL OFL, licence texts alongside) |
@@ -47,6 +47,7 @@ out/robots.txt
 out/sitemap.xml
 out/icon.svg
 out/og/nextwebio-cover.jpg
+out/spline/scene.splinecode
 ```
 
 Serve `out/` from any static host or CDN (Netlify, Cloudflare Pages, GitHub Pages,
@@ -75,7 +76,7 @@ app/
   not-found.tsx         Orbit-themed 404
   robots.ts, sitemap.ts, icon.svg, fonts/
 components/
-  Hero.tsx              Spline stage + static fallback + viewport gate + overlay bridge
+  Hero.tsx              Spline stage (exact self-hosted scene) + overlay bridge + listener guards
   SceneBoundary.tsx     Error boundary so a failed scene download falls back gracefully
   SiteHeader.tsx        Auto-hiding header, desktop nav, full-screen mobile menu
   WorksGallery.tsx      Desktop scroll-driven gallery / mobile stacked panels
@@ -85,28 +86,40 @@ lib/
   site.ts               Brand, nav, copy, FAQ, contact constants
   projects.ts           12 case studies: Persian long-form copy, palettes, gallery data
   scroll.ts             Lenis instance + `scrollToId` helper
-  splineRaf.ts          Contains and cancels the scene overlay's animation loop
+  splineRaf.ts          Traps the scene overlay rAF loop, tracks/removes its global listeners and lets wheel events pass through (normal mode) or zoom (orbit mode)
   gsap.ts, utils.ts
 public/
   works/                17 supplied original images (byte-for-byte unaltered)
   og/nextwebio-cover.jpg 1200×630 social cover
+  spline/scene.splinecode  Byte-identical copy of the exported scene (used as the hero)
 ```
 
-## The 3D hero — behaviour and fallbacks
+## The 3D hero — the exact exported scene
 
-- **Desktop, normal motion:** the Spline scene (`prod.spline.design/…/scene.splinecode`)
-  loads and brings its own Persian overlay (headline, nav, CTA, orbit `#go` / `#back`).
-  The overlay's DOM and styles are bridged to the site's anchors (`#about` → `#studio`),
-  and its self-perpetuating `requestAnimationFrame` loop is trapped and cancelled on
-  unmount (`lib/splineRaf.ts`) so navigating away never leaves a throwing loop behind.
-- **Phones (≤ 767 px) and `prefers-reduced-motion`:** the page ships a static,
-  zero-payload hero (type + lighting, no canvas, no Spline request). Mobile visitors
-  can opt in with the centred «نمایش تجربهٔ سه‌بعدی» button.
-- **Failure:** if the scene cannot be fetched, `SceneBoundary` catches the runtime's
-  re-thrown error and the static hero takes over with a retry label
-  («بارگذاری سه‌بعدی انجام نشد؛ تلاش دوباره»). The rest of the site keeps working.
-- **Dependency:** the hero needs network access to `prod.spline.design`. Everything
-  else is self-hosted in `out/`.
+The hero is the exact Spline scene authored by the user (export `aether_the_gravity_experiment`),
+served byte-identical from our own origin: the scene file is stored in
+`public/spline/scene.splinecode` (the same file the zip contains) and loaded from
+`${NEXT_PUBLIC_BASE_PATH || ''}/spline/scene.splinecode`.
+The overlay HTML/CSS/JS that ships inside the scene is used as-is; the overlay's
+remote Google Fonts link is stripped (Vazirmatn, Lalezar and Roboto Condensed are
+self-hosted). There is no recreated static fallback and no opt-in: the same scene
+is the hero on desktop, mobile and `prefers-reduced-motion`.
+
+- Neutral states only: `.hero-load` (spinner + «در حال بارگذاری تجربهٔ سه‌بعدی»)
+  while loading; on failure `.hero-fail` («تجربهٔ سه‌بعدی بارگذاری نشد.» + «تلاش دوباره»).
+  `SceneBoundary` catches the runtime's re-thrown error, and a 60 s hang shows the
+  failure with retry.
+- Overlay bridge: `[data-link]` portfolio→works, services→services, contact→contact,
+  start→contact; `#about` → `#studio`; `[data-nav="home"]` → top.
+- Scene guard (`lib/splineRaf.ts`): the overlay's self-perpetuating
+  `requestAnimationFrame` draw loop is trapped and cancelled on unmount; the
+  overlay's global listeners are tracked and removed on unmount; in normal mode
+  wheel events pass through to Lenis (the scene still spins), orbit mode keeps
+  the overlay's wheel zoom.
+- Wheel/touch scrolling: over the hero in normal mode the page scrolls (wheel;
+  on touch devices a vertical swipe scrolls because `#home` gets
+  `touch-action: pan-y`). In orbit mode the overlay keeps touch control
+  (pinch zoom) and the page does not scroll.
 
 ## Content & integrity rules
 
@@ -133,7 +146,7 @@ public/
 - Full-screen mobile menu locks scroll (Lenis + body), closes on `Escape`/link click,
   and lets the target scroll run once Lenis is released.
 - `prefers-reduced-motion`: no Lenis, no reveal hiding, instant anchor scrolling,
-  static hero, stacked works gallery — all content stays visible.
+  the real scene still loads in reduced motion; the works gallery stays stacked - all content stays visible.
 - The Spline overlay injects global CSS; `app/globals.css` scopes overrides
   (`html body`, `.site-head`, `.nw-actions`) so the page keeps its own layout.
 
@@ -143,10 +156,12 @@ Production export served statically and exercised in real Chrome (Playwright):
 
 - Desktop 1440×900: Spline ready + overlay; header nav scroll/active state; overlay
   `#about`; orbit enter/exit; case navigation and Spline remount; brief composer
-  (validation, copy, WhatsApp link); FAQ accordion; back-to-top; zero console/page errors.
-- Mobile 390×844 touch: static hero with zero Spline requests; no horizontal overflow
+  (validation, copy, WhatsApp link); FAQ accordion; back-to-top; wheel over the
+  hero scrolls the page while the scene keeps spinning; in orbit mode wheel zooms
+  the scene without scrolling; zero console/page errors.
+- Mobile 390×844 touch: the real scene loads (zero remote requests, self-hosted scene); no horizontal overflow
   at nine scroll positions; stacked works; burger menu (open, wheel lock, Escape,
-  link scroll); 3D opt-in; zero errors.
+  link scroll); a vertical touch swipe over the hero scrolls the page while buttons stay tappable; orbit pinch zoom keeps the page at the top; zero errors.
 - All 12 case pages: 200, title/description/canonical/OG, single `h1`, valid JSON-LD,
   every image loaded, gallery counts, zero overflow, zero errors, zero Spline requests.
 - 404 (status + content), next/previous case navigation, `/#contact` hash landing

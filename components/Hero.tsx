@@ -1,8 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { HERO_COPY } from '@/lib/site';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { scrollToId } from '@/lib/scroll';
 import { trapSceneAnimationLoop } from '@/lib/splineRaf';
 import SceneBoundary from './SceneBoundary';
@@ -12,7 +11,15 @@ const Spline = dynamic(() => import('@splinetool/react-spline'), {
   loading: () => null,
 });
 
-const SCENE_URL = 'https://prod.spline.design/FJuSlHtaYE-nz1Y4/scene.splinecode';
+/**
+ * The hero is the Spline scene authored in Spline itself
+ * (exported as `aether_the_gravity_experiment`), served from our own origin so
+ * it renders the exact composition — canvas and the overlay HTML that ships
+ * inside the scene — on every viewport. No recreated stand-in is shown: while
+ * the scene loads the hero is a plain dark loader, and if it cannot load the
+ * visitor gets a neutral message with a retry.
+ */
+const SCENE_URL = `${process.env.NEXT_PUBLIC_BASE_PATH || ''}/spline/scene.splinecode`;
 
 const LINK_MAP: Record<string, string> = {
   portfolio: 'works',
@@ -21,46 +28,18 @@ const LINK_MAP: Record<string, string> = {
   start: 'contact',
 };
 
-type Mode = 'pending' | 'spline' | 'fallback';
-
 export default function Hero() {
-  const [mode, setMode] = useState<Mode>('pending');
   const [mounted, setMounted] = useState(false);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const stageRef = useRef<HTMLDivElement>(null);
-  const appLoadedRef = useRef(false);
 
-  const showSpline = mode === 'spline' && mounted && !failed;
-  const fallbackHidden = showSpline && ready;
+  const showSpline = mounted && !failed;
 
-  // Decide whether the 3D scene should load, and mount it a beat after first paint
-  // so the static hero can paint first.
+  // Mount the scene a beat after first paint so the shell can paint first.
   useEffect(() => {
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-    const saveData = conn?.saveData === true;
-
-    let webgl = false;
-    try {
-      const c = document.createElement('canvas');
-      webgl = Boolean(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl')));
-    } catch {
-      webgl = false;
-    }
-
-    // Phones get the hand-built static hero (same composition, zero scene
-    // payload). A visitor can still opt in to the 3D scene with one tap.
-    const narrow = window.matchMedia('(max-width: 767px)').matches;
-
-    if (reduce || saveData || !webgl || narrow) {
-      setMode('fallback');
-      return;
-    }
-
-    setMode('spline');
-    const t = window.setTimeout(() => setMounted(true), 220);
+    const t = window.setTimeout(() => setMounted(true), 80);
     return () => window.clearTimeout(t);
   }, []);
 
@@ -73,8 +52,10 @@ export default function Hero() {
     return trapSceneAnimationLoop();
   }, [showSpline]);
 
-  // Watch for the scene's HTML overlay, strip its remote Google Fonts link
-  // (these fonts are self-hosted in app/fonts), and mark the stage ready.
+  // The interactive hero UI (nav, title, buttons, scroll cue) is part of the
+  // Spline scene and injected as `[data-spline-html-content]`. Strip its remote
+  // Google Fonts link (the same families — Vazirmatn, Lalezar, Roboto Condensed
+  // — are self-hosted in app/fonts) and reveal the stage once it is in place.
   useEffect(() => {
     if (!showSpline) return;
     const stage = stageRef.current;
@@ -110,12 +91,14 @@ export default function Hero() {
     return () => mo.disconnect();
   }, [showSpline]);
 
-  // If the runtime hangs, keep the static hero instead of an endless loader.
+  // If the runtime hangs, surface the retry instead of an endless loader.
+  // Generous on purpose: software WebGL and slow connections can take a while
+  // to decode the scene before the overlay appears.
   useEffect(() => {
     if (!showSpline || ready) return;
     const t = window.setTimeout(() => {
       if (!ready) setFailed(true);
-    }, 32000);
+    }, 60000);
     return () => window.clearTimeout(t);
   }, [showSpline, ready]);
 
@@ -151,7 +134,6 @@ export default function Hero() {
   }, [ready]);
 
   const onLoad = useCallback(() => {
-    appLoadedRef.current = true;
     // The overlay may already be in the DOM when onLoad fires.
     const stage = stageRef.current;
     if (stage?.querySelector('[data-spline-html-content] #go')) {
@@ -164,43 +146,11 @@ export default function Hero() {
     setFailed(true);
   }, []);
 
-  const enableSpline = () => {
+  const retry = () => {
     setFailed(false);
     setReady(false);
     setAttempt((n) => n + 1);
-    setMode('spline');
-    setMounted(true);
   };
-
-  const feats = useMemo(
-    () => [
-      {
-        label: HERO_COPY.features[0],
-        icon: (
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M6 4h12l4 6-10 11L2 10zM2 10h20M12 21 8 10l4-6 4 6z" />
-          </svg>
-        ),
-      },
-      {
-        label: HERO_COPY.features[1],
-        icon: (
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M13 2 5 14h6l-1 8 9-12h-6z" />
-          </svg>
-        ),
-      },
-      {
-        label: HERO_COPY.features[2],
-        icon: (
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M3 21v-6h4v6zM10 21v-9h4v9zM17 21V9h4v12zM3 10l6-5 4 3 7-5M15 3h5v5" />
-          </svg>
-        ),
-      },
-    ],
-    []
-  );
 
   return (
     <section className="hero" id="hero" aria-label="معرفی نکست‌وبیو">
@@ -217,126 +167,23 @@ export default function Hero() {
       </div>
 
       <div
-        className={`hero-fallback ${fallbackHidden ? 'is-hidden' : ''}`}
-        aria-hidden={fallbackHidden}
-        inert={fallbackHidden}
-      >
-        <div className="hf-stars" aria-hidden="true" />
-        <div className="hf-art" aria-hidden="true">
-          <div className="hf-art__halo" />
-          <div className="hf-art__lens" />
-          <div className="hf-art__disc" />
-          <div className="hf-art__core" />
-          <div className="hf-art__spark" />
-        </div>
-
-        <div className="hf-inner">
-          <header className="hf-top">
-            <a
-              className="hf-logo"
-              href="#hero"
-              dir="ltr"
-              onClick={(e) => {
-                e.preventDefault();
-                scrollToId('home');
-              }}
-            >
-              NextWeb<span>io</span>
-              <em>/</em>
-            </a>
-            <a
-              className="hf-top-cta"
-              href="#contact"
-              onClick={(e) => {
-                e.preventDefault();
-                scrollToId('contact');
-              }}
-            >
-              شروع پروژه
-              <i aria-hidden="true">←</i>
-            </a>
-          </header>
-
-          <div className="hf-copy">
-            <span className="hf-badge">
-              <i aria-hidden="true" />
-              {HERO_COPY.eyebrow}
-            </span>
-            <h1 className="hf-title">
-              <span>{HERO_COPY.titleLines[0]}</span>
-              <span>
-                برای خودتان <em>تغییر دهید.</em>
-              </span>
-            </h1>
-            <p className="hf-sub">{HERO_COPY.subtitle}</p>
-
-            <div className="hf-actions">
-              <a
-                className="hf-primary"
-                href="#studio"
-                data-cursor="کشف"
-                onClick={(e) => {
-                  e.preventDefault();
-                  scrollToId('studio');
-                }}
-              >
-                <span>{HERO_COPY.primaryCta}</span>
-                <i aria-hidden="true">←</i>
-              </a>
-              <a
-                className="hf-secondary"
-                href="#works"
-                onClick={(e) => {
-                  e.preventDefault();
-                  scrollToId('works');
-                }}
-              >
-                <i aria-hidden="true">
-                  <svg viewBox="0 0 24 24">
-                    <path d="M7 4l13 8-13 8z" />
-                  </svg>
-                </i>
-                {HERO_COPY.secondaryCta}
-              </a>
-            </div>
-
-            <ul className="hf-feats">
-              {feats.map((f) => (
-                <li key={f.label}>
-                  {f.icon}
-                  {f.label}
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div className="hf-scroll" aria-hidden="true">
-            <i>
-              <svg viewBox="0 0 24 24">
-                <path d="M12 4v16M5 13l7 7 7-7" />
-              </svg>
-            </i>
-            <span>{HERO_COPY.scroll}</span>
-          </div>
-
-          {!showSpline || failed ? (
-            <button type="button" className="hf-enable" onClick={enableSpline}>
-              <span className="hf-enable__dot" aria-hidden="true" />
-              {failed ? 'بارگذاری سه‌بعدی انجام نشد؛ تلاش دوباره' : 'نمایش تجربهٔ سه‌بعدی'}
-            </button>
-          ) : null}
-        </div>
-      </div>
-
-      <div
-        className={`hero-loader ${showSpline && !ready && !failed ? 'is-active' : ''}`}
+        className={`hero-load ${ready ? 'is-done' : ''} ${failed ? 'is-hidden' : ''}`}
         role="status"
         aria-live="polite"
+        aria-hidden={ready || failed}
       >
         <i aria-hidden="true" />
-        <span>در حال آماده‌سازی میدان جاذبه</span>
-        <b dir="ltr">3D</b>
+        <span>در حال بارگذاری تجربهٔ سه‌بعدی</span>
       </div>
+
+      {failed ? (
+        <div className="hero-fail" role="alert">
+          <p>تجربهٔ سه‌بعدی بارگذاری نشد.</p>
+          <button type="button" onClick={retry}>
+            تلاش دوباره
+          </button>
+        </div>
+      ) : null}
     </section>
   );
 }
